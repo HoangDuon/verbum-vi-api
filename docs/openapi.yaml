@@ -1,0 +1,441 @@
+openapi: 3.0.3
+
+info:
+  title: Verbum Vietnam API
+  version: 1.0.0
+  description: |
+    A read-only REST API for the Vietnamese Catholic Bible — 73 books,
+    1,176 chapters and 32,877 verses.
+
+    The API is **public and keyless**: no authentication header is required.
+    Every endpoint is a `GET` and returns `application/json`.
+
+    Rate limits (per client IP, rolling 60 seconds):
+    - **30 requests / minute** across the whole API
+    - **15 requests / minute** for `/random` and `/search`
+
+    Responses are cacheable. All endpoints except `/random` are served with
+    `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`;
+    `/random` uses a 60-second shared cache.
+  contact:
+    name: Verbum Vietnam API
+    url: https://verbum-vi-api.vercel.app
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://verbum-vi-api.vercel.app/api/v1
+    description: Production
+
+tags:
+  - name: Books
+    description: Browse the 73 books of the Catholic Bible.
+  - name: Chapters & Verses
+    description: Read chapters and individual verses.
+  - name: Search
+    description: Accent-free full-text search across all verses.
+  - name: Random
+    description: Fetch a single random verse.
+
+paths:
+  /books:
+    get:
+      tags: [Books]
+      summary: List books
+      description: |
+        Returns summary metadata for every book. Filter by testament with the
+        optional `testament` query parameter (`OT` or `NT`, case-insensitive).
+      operationId: listBooks
+      parameters:
+        - name: testament
+          in: query
+          required: false
+          description: Restrict results to a testament.
+          schema:
+            type: string
+            enum: [OT, NT]
+          example: NT
+      responses:
+        '200':
+          description: A list of books.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    description: Number of books in `data` (reflects the filter).
+                    example: 27
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookMeta'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /books/{bookId}:
+    get:
+      tags: [Books]
+      summary: Get a book
+      description: |
+        Returns metadata for a single book. Pass `full=1` to embed every
+        chapter and verse (large response).
+      operationId: getBook
+      parameters:
+        - $ref: '#/components/parameters/BookId'
+        - name: full
+          in: query
+          required: false
+          description: Set to `1` to include the full `chapters` array.
+          schema:
+            type: string
+            enum: ['1']
+          example: '1'
+      responses:
+        '200':
+          description: Book metadata (and, with `full=1`, full content).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BookDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /books/{bookId}/chapters/{chapter}:
+    get:
+      tags: [Chapters & Verses]
+      summary: Get a chapter
+      description: Returns every verse of a single chapter.
+      operationId: getChapter
+      parameters:
+        - $ref: '#/components/parameters/BookId'
+        - name: chapter
+          in: path
+          required: true
+          description: Chapter number (or named chapter label).
+          schema:
+            type: string
+          example: '23'
+      responses:
+        '200':
+          description: The chapter with all of its verses.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Chapter'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /books/{bookId}/chapters/{chapter}/verses/{verse}:
+    get:
+      tags: [Chapters & Verses]
+      summary: Get a verse or verse range
+      description: |
+        Returns a single verse (`16`) or a contiguous range (`16-18`). The
+        response shape is identical to the chapter endpoint with `verses`
+        filtered and `total_verses` re-counted.
+      operationId: getVerse
+      parameters:
+        - $ref: '#/components/parameters/BookId'
+        - name: chapter
+          in: path
+          required: true
+          description: Chapter number.
+          schema:
+            type: string
+          example: '3'
+        - name: verse
+          in: path
+          required: true
+          description: A single verse number or a range separated by a hyphen.
+          schema:
+            type: string
+          example: '16-18'
+      responses:
+        '200':
+          description: The requested verse(s).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Chapter'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /search:
+    get:
+      tags: [Search]
+      summary: Search verses
+      description: |
+        Accent-insensitive full-text search across all verses. For example
+        `yeu thuong` matches `yêu thương`.
+      operationId: search
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: The search term.
+          schema:
+            type: string
+          example: yeu thuong
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          example: 1
+        - name: limit
+          in: query
+          required: false
+          description: Results per page (clamped to 1–100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 20
+      responses:
+        '200':
+          description: A page of search results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /random:
+    get:
+      tags: [Random]
+      summary: Random verse
+      description: Returns one random verse from anywhere in the Bible.
+      operationId: getRandomVerse
+      responses:
+        '200':
+          description: A single random verse.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Verse'
+              example:
+                data:
+                  book_index: 37
+                  book_code: AMO
+                  book_name: Sách Ngôn Sứ A-mốt
+                  chapter: '8'
+                  verse: '3'
+                  heading: null
+                  text: "Trong ngày đó, –sấm ngôn của ĐỨC CHÚA là Chúa Thượng–,\ntrong thánh điện sẽ vang lên những khúc ca ai oán,\nxác chết nằm la liệt khắp nơi, rồi bị quẳng đi trong thinh lặng.”"
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  parameters:
+    BookId:
+      name: bookId
+      in: path
+      required: true
+      description: A USFM code (`JHN`) or a numeric book index (1–73).
+      schema:
+        type: string
+      example: JHN
+
+  responses:
+    NotFound:
+      description: The requested resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            book:
+              value: { error: Book not found }
+            chapter:
+              value: { error: Chapter not found }
+            verse:
+              value: { error: Verse not found }
+    TooManyRequests:
+      description: Rate limit exceeded. Retry after the current window resets.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Too many requests. Please try again after 1 minute.
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: A human-readable error message.
+          example: Book not found
+
+    BookMeta:
+      type: object
+      description: Summary metadata for a book.
+      properties:
+        index:
+          type: integer
+          description: Numeric position in the Catholic canon (1–73).
+          example: 50
+        code:
+          type: string
+          description: USFM book code.
+          example: JHN
+        testament:
+          type: string
+          enum: [OT, NT]
+          example: NT
+        name:
+          type: string
+          example: Tin Mừng theo Thánh Gio-an
+        total_chapters:
+          type: integer
+          example: 21
+        total_verses:
+          type: integer
+          example: 878
+
+    BookDetail:
+      allOf:
+        - $ref: '#/components/schemas/BookMeta'
+        - type: object
+          description: Present only when `full=1`.
+          properties:
+            chapters:
+              type: array
+              items:
+                $ref: '#/components/schemas/ChapterItems'
+
+    ChapterItems:
+      type: object
+      description: A chapter as embedded inside a book's `chapters` array.
+      properties:
+        chapter:
+          type: string
+          example: '1'
+        total_verses:
+          type: integer
+          example: 51
+        verses:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerseItem'
+
+    Chapter:
+      type: object
+      description: A single chapter returned by the chapter/verse endpoints.
+      properties:
+        book_index:
+          type: integer
+          example: 50
+        book_code:
+          type: string
+          example: JHN
+        book_name:
+          type: string
+          example: Tin Mừng theo Thánh Gio-an
+        chapter:
+          type: string
+          example: '3'
+        total_verses:
+          type: integer
+          example: 1
+        verses:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerseItem'
+
+    VerseItem:
+      type: object
+      description: A verse as returned inside a chapter.
+      properties:
+        verse:
+          type: string
+          description: Verse label as printed.
+          example: '16'
+        verse_number:
+          type: integer
+          example: 16
+        heading:
+          type: string
+          nullable: true
+          description: Section heading preceding the verse, if any.
+          example: null
+        text:
+          type: string
+          description: The verse text. May contain `\n` for poetic lines.
+          example: "“Thiên Chúa yêu thế gian đến nỗi đã ban Con Một, để ai tin vào Con của Người thì khỏi phải chết, nhưng được sống muôn đời."
+
+    Verse:
+      type: object
+      description: A standalone verse with book/chapter context.
+      properties:
+        book_index:
+          type: integer
+          example: 37
+        book_code:
+          type: string
+          example: AMO
+        book_name:
+          type: string
+          example: Sách Ngôn Sứ A-mốt
+        chapter:
+          type: string
+          example: '8'
+        verse:
+          type: string
+          example: '3'
+        heading:
+          type: string
+          nullable: true
+          example: null
+        text:
+          type: string
+          example: "Trong ngày đó, –sấm ngôn của ĐỨC CHÚA là Chúa Thượng–,\ntrong thánh điện sẽ vang lên những khúc ca ai oán."
+
+    SearchResult:
+      type: object
+      properties:
+        query:
+          type: string
+          example: yeu thuong
+        total:
+          type: integer
+          description: Total matching verses across all pages.
+          example: 94
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Verse'

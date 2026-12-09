@@ -1,0 +1,188 @@
+{
+  "info": {
+    "_postman_id": "b7f3c9a2-1d4e-4f6a-9c2b-verbum-vn-api",
+    "name": "Verbum Vietnam API",
+    "description": "Public, read-only REST API for the Vietnamese Catholic Bible.\n\nBase URL: {{base_url}}\nAuth: none required (api_key is an optional placeholder reserved for future tiers).\nRate limits: 30 req/min overall; 15 req/min for /random and /search.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://verbum-vi-api.vercel.app/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "noauth"
+  },
+  "item": [
+    {
+      "name": "Books",
+      "item": [
+        {
+          "name": "List books",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books?testament=NT",
+              "host": ["{{base_url}}"],
+              "path": ["books"],
+              "query": [
+                {
+                  "key": "testament",
+                  "value": "NT",
+                  "description": "OT or NT. Omit for all 73 books."
+                }
+              ]
+            },
+            "description": "List every book, optionally filtered by testament (OT | NT)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get a book (metadata)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books/JHN",
+              "host": ["{{base_url}}"],
+              "path": ["books", "JHN"]
+            },
+            "description": "Book metadata only. bookId accepts a USFM code or a numeric index (1–73)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get a book (full content)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books/JHN?full=1",
+              "host": ["{{base_url}}"],
+              "path": ["books", "JHN"],
+              "query": [
+                {
+                  "key": "full",
+                  "value": "1",
+                  "description": "Set to 1 to include every chapter and verse (large response)."
+                }
+              ]
+            },
+            "description": "Embed the full chapters array. Large response for long books."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Chapters & Verses",
+      "item": [
+        {
+          "name": "Get a chapter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books/PSA/chapters/23",
+              "host": ["{{base_url}}"],
+              "path": ["books", "PSA", "chapters", "23"]
+            },
+            "description": "Every verse of one chapter."
+          },
+          "response": []
+        },
+        {
+          "name": "Get a verse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books/JHN/chapters/3/verses/16",
+              "host": ["{{base_url}}"],
+              "path": ["books", "JHN", "chapters", "3", "verses", "16"]
+            },
+            "description": "A single verse. Use a range like 16-18 to fetch several."
+          },
+          "response": []
+        },
+        {
+          "name": "Get a verse range",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books/JHN/chapters/3/verses/16-18",
+              "host": ["{{base_url}}"],
+              "path": ["books", "JHN", "chapters", "3", "verses", "16-18"]
+            },
+            "description": "Contiguous verse range, e.g. 16-18."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Search",
+      "item": [
+        {
+          "name": "Search verses",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/search?q=yeu%20thuong&page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["search"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "yeu thuong",
+                  "description": "Search term. Accent-insensitive."
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-based page number."
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Results per page (1–100)."
+                }
+              ]
+            },
+            "description": "Accent-free full-text search, e.g. yeu thuong matches yêu thương."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Random",
+      "item": [
+        {
+          "name": "Random verse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/random",
+              "host": ["{{base_url}}"],
+              "path": ["random"]
+            },
+            "description": "One random verse from anywhere in the Bible."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
